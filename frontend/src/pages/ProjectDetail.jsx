@@ -42,15 +42,8 @@ export default function ProjectDetail() {
     haptic('medium');
     const fd = new FormData();
     fd.append('file', file);
-    const initData = (await import('../telegram/telegram.js')).getInitData();
     try {
-      const res = await fetch(`/api/hosting/projects/${id}/upload`, {
-        method: 'POST',
-        headers: { 'X-Telegram-Init-Data': initData },
-        body: fd,
-      });
-      const d = await res.json();
-      if (!res.ok) throw new Error(d.error);
+      await api.upload(`/api/hosting/projects/${id}/upload`, fd);
       load();
     } catch (e) {
       setError(e.message);

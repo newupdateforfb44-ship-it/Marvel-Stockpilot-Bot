@@ -8,6 +8,7 @@ const zipSvc = require('../services/zipService');
 const detectSvc = require('../services/detectService');
 const storage = require('../services/storageService');
 const worker = require('../services/workerClient');
+const { requireBotSlot } = require('../middleware/planGuard');
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -23,7 +24,7 @@ router.get('/projects', async (req, res) => {
 });
 
 // Create blank project
-router.post('/projects', async (req, res) => {
+router.post('/projects', requireBotSlot, async (req, res) => {
   try {
     const p = await projectSvc.createProject(req.user.id, req.body);
     res.json({ ok: true, project: p });
@@ -56,7 +57,10 @@ router.post('/projects/:id/upload', upload.single('file'), async (req, res) => {
     if (!req.file) return res.status(400).json({ ok: false, error: 'No file' });
     await zipSvc.extractZip(p.id, req.file.buffer);
     const detected = await detectSvc.detect(p.id);
-    const updated = await projectSvc.updateProject(p.id, detected);
+    const updated = await projectSvc.updateProject(p.id, {
+      ...detected,
+      lastDeployedAt: new Date().toISOString(),
+    });
     res.json({ ok: true, project: updated, detected });
   } catch (e) {
     res.status(400).json({ ok: false, error: e.message });
@@ -142,19 +146,28 @@ router.post('/projects/:id/:action(start|stop|restart|rebuild)', async (req, res
       env,
     });
 
+    // Don't pretend it worked: if the worker is down / not configured / refused,
+    // leave the project's status alone and tell the client.
+    if (!result.ok) {
+      return res.status(502).json({
+        ok: false,
+        error: result.error || 'Worker failed to run the action',
+      });
+    }
+
     const nextStatus = {
       start: 'running',
       stop: 'stopped',
       restart: 'running',
-      rebuild: 'deploying',
+      rebuild: 'running',
     }[action];
 
-    const updated = await projectSvc.updateProject(p.id, {
-      status: nextStatus,
-      lastStartedAt: action === 'stop' ? p.lastStartedAt : new Date().toISOString(),
-      restartCount: action === 'restart' ? (p.restartCount || 0) + 1 : p.restartCount,
-    });
+    const patch = { status: nextStatus };
+    if (action !== 'stop') patch.lastStartedAt = new Date().toISOString();
+    if (action === 'restart') patch.restartCount = (p.restartCount || 0) + 1;
+    if (action === 'rebuild') patch.lastDeployedAt = new Date().toISOString();
 
+    const updated = await projectSvc.updateProject(p.id, patch);
     res.json({ ok: true, project: updated, worker: result });
   } catch (e) {
     res.status(400).json({ ok: false, error: e.message });
@@ -176,7 +189,8 @@ router.get('/projects/:id/logs', async (req, res) => {
 router.delete('/projects/:id', async (req, res) => {
   try {
     await projectSvc.deleteProject(req.params.id, req.user.id);
-    await worker.dispatch({ action: 'stop', projectId: req.params.id });
+    // best-effort: stop the process and remove the worker's copy
+    await worker.dispatch({ action: 'remove', projectId: req.params.id });
     res.json({ ok: true });
   } catch (e) {
     res.status(400).json({ ok: false, error: e.message });

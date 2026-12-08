@@ -75,7 +75,7 @@ async function bumpUsage(userId, kind) {
 
 async function getUsage(userId, kind) {
   const { safeGet } = require('../db/redis');
-  return (await safeGet(`user:${userId}:usage:${kind}:${todayKey()}`)) || 0;
+  return Number(await safeGet(`user:${userId}:usage:${kind}:${todayKey()}`)) || 0;
 }
 
 async function canUseTool(userId, kind) {

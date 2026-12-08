@@ -4,7 +4,6 @@ const TOOLS = [
   { id: 'http-status', name: 'HTTP Status Checker', category: 'website', icon: '📡', desc: 'Check HTTP status code of a URL' },
   { id: 'dns-lookup', name: 'DNS Lookup', category: 'website', icon: '🌐', desc: 'Resolve DNS records for a domain' },
   { id: 'headers-checker', name: 'HTTP Headers', category: 'website', icon: '📋', desc: 'Inspect response headers' },
-  { id: 'ssl-info', name: 'SSL Certificate Info', category: 'website', icon: '🔒', desc: 'Certificate details and expiry' },
   { id: 'robots-txt', name: 'Robots.txt Viewer', category: 'website', icon: '🤖', desc: 'Fetch robots.txt' },
 
   // Code utilities

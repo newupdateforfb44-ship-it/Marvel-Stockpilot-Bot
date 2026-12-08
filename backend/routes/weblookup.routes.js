@@ -5,8 +5,26 @@ const { telegramAuth } = require('../middleware/auth');
 const { sensitiveLimiter } = require('../middleware/rateLimit');
 const website = require('../services/websiteService');
 const dnsSvc = require('../services/dnsService');
+const planSvc = require('../services/planService');
 
 router.use(telegramAuth, sensitiveLimiter);
+
+// Enforce the plan's daily weblookup quota (was defined but never checked)
+router.use(async (req, res, next) => {
+  try {
+    const { allowed, used, limit } = await planSvc.canUseTool(req.user.id, 'weblookup');
+    if (!allowed) {
+      return res.status(429).json({
+        ok: false,
+        error: `Daily lookup limit reached (${used}/${limit}). Upgrade for more.`,
+      });
+    }
+    await planSvc.bumpUsage(req.user.id, 'weblookup');
+    next();
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
 
 router.post('/http-status', async (req, res) => {
   try {

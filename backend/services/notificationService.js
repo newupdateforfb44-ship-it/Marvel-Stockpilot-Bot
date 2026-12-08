@@ -32,17 +32,22 @@ async function list(userId, limit = 50) {
 }
 
 async function markRead(userId, noteId) {
-  const all = await list(userId, 200);
-  const updated = all.map((n) => (n.id === noteId ? { ...n, read: true } : n));
+  // Edit the one entry in place (LSET). The old version DEL'd the whole list and
+  // re-pushed it, which lost every notification if it failed midway.
+  const key = keys.userNotifications(userId);
   try {
-    const key = keys.userNotifications(userId);
-    await redis.del(key);
-    for (let i = updated.length - 1; i >= 0; i--) {
-      await redis.lpush(key, JSON.stringify(updated[i]));
+    const raw = await redis.lrange(key, 0, 199);
+    for (let i = 0; i < raw.length; i++) {
+      const n = typeof raw[i] === 'string' ? JSON.parse(raw[i]) : raw[i];
+      if (n && n.id === noteId) {
+        if (!n.read) await redis.lset(key, i, JSON.stringify({ ...n, read: true }));
+        return true;
+      }
     }
   } catch (e) {
     console.error('[notif] markRead failed', e.message);
   }
+  return false;
 }
 
 module.exports = { send, list, markRead };

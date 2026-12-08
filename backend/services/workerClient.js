@@ -1,13 +1,18 @@
 // services/workerClient.js — talks to the separate worker service
 // WORKER_URL + WORKER_SECRET must be set in env. In dev without a worker,
 // returns a clear "not configured" result rather than faking success.
-const WORKER_URL = process.env.WORKER_URL || '';
+const WORKER_URL = (process.env.WORKER_URL || '').replace(/\/+$/, '');
 const WORKER_SECRET = process.env.WORKER_SECRET || '';
 
+function notConfigured() {
+  if (!WORKER_URL) return 'Worker service not configured (WORKER_URL)';
+  if (!WORKER_SECRET) return 'Worker secret not configured (WORKER_SECRET)';
+  return null;
+}
+
 async function post(path, body) {
-  if (!WORKER_URL) {
-    return { ok: false, error: 'Worker service not configured (WORKER_URL)' };
-  }
+  const nc = notConfigured();
+  if (nc) return { ok: false, error: nc };
   try {
     const res = await fetch(`${WORKER_URL}${path}`, {
       method: 'POST',
@@ -16,9 +21,11 @@ async function post(path, body) {
         'X-Worker-Secret': WORKER_SECRET,
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30000),
     });
     const data = await res.json().catch(() => ({}));
-    return { ok: res.ok, ...data };
+    // data.ok from the worker wins; fall back to HTTP status
+    return { ...data, ok: res.ok && data.ok !== false };
   } catch (e) {
     return { ok: false, error: 'Worker unreachable: ' + e.message };
   }
@@ -29,10 +36,11 @@ async function dispatch(payload) {
 }
 
 async function getLogs(projectId) {
-  if (!WORKER_URL) return [];
+  if (notConfigured()) return [];
   try {
-    const res = await fetch(`${WORKER_URL}/logs/${projectId}`, {
+    const res = await fetch(`${WORKER_URL}/logs/${encodeURIComponent(projectId)}`, {
       headers: { 'X-Worker-Secret': WORKER_SECRET },
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) return [];
     const data = await res.json();

@@ -34,7 +34,14 @@ async function detect(projectId) {
     }
   }
 
-  return { runtime, startCommand, installCommand, mainFile };
+  // Only report what we actually found, so callers can merge without wiping
+  // the user's existing settings with empty strings.
+  const out = {};
+  if (runtime !== 'unknown') out.runtime = runtime;
+  if (startCommand) out.startCommand = startCommand;
+  if (installCommand) out.installCommand = installCommand;
+  if (mainFile) out.mainFile = mainFile;
+  return out;
 }
 
 module.exports = { detect };

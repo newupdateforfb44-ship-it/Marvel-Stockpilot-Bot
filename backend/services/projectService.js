@@ -3,17 +3,48 @@ const crypto = require('crypto');
 const { safeGet, safeSet, safeDel } = require('../db/redis');
 const keys = require('../db/keys');
 const storage = require('./storageService');
+const planSvc = require('./planService');
+const { redis } = require('../db/redis');
 
-async function createProject(userId, { name, runtime, startCommand, installCommand, mainFile }) {
+const RUNTIMES = ['node', 'python'];
+
+function cleanStr(v, max) {
+  if (typeof v !== 'string') return '';
+  return v.replace(/[\r\n\0]/g, ' ').trim().slice(0, max);
+}
+
+// Tiny per-user lock so two concurrent creates can't both read the same project
+// list and overwrite each other (which also bypassed the plan limit).
+async function withUserLock(userId, fn) {
+  const lockKey = `lock:user:${userId}:projects`;
+  const got = await redis.set(lockKey, '1', { nx: true, ex: 10 });
+  if (!got) throw new Error('Busy, try again');
+  try {
+    return await fn();
+  } finally {
+    try { await redis.del(lockKey); } catch {}
+  }
+}
+
+async function createProject(userId, input = {}) {
+  return withUserLock(userId, () => createProjectLocked(userId, input));
+}
+
+async function createProjectLocked(userId, input) {
+  const { allowed, plan, count } = await planSvc.canCreateBot(userId);
+  if (!allowed) {
+    throw new Error(`Plan limit reached (${plan.name}: ${count}/${plan.maxBots} bots)`);
+  }
+  const runtime = RUNTIMES.includes(input.runtime) ? input.runtime : 'node';
   const id = crypto.randomUUID();
   const project = {
     id,
     ownerId: userId,
-    name: name || 'untitled-bot',
-    runtime: runtime || 'node',
-    startCommand: startCommand || 'node index.js',
-    installCommand: installCommand || 'npm install',
-    mainFile: mainFile || 'index.js',
+    name: cleanStr(input.name, 60) || 'untitled-bot',
+    runtime,
+    startCommand: cleanStr(input.startCommand, 200) || (runtime === 'python' ? 'python main.py' : 'node index.js'),
+    installCommand: cleanStr(input.installCommand, 200) || (runtime === 'python' ? 'pip install -r requirements.txt' : 'npm install'),
+    mainFile: cleanStr(input.mainFile, 100) || (runtime === 'python' ? 'main.py' : 'index.js'),
     status: 'stopped',
     createdAt: new Date().toISOString(),
     lastDeployedAt: null,
@@ -59,11 +90,13 @@ async function listProjects(userId) {
 
 async function deleteProject(projectId, userId) {
   await assertOwner(projectId, userId);
-  const list = (await safeGet(keys.userProjects(userId))) || [];
-  await safeSet(
-    keys.userProjects(userId),
-    list.filter((id) => id !== projectId)
-  );
+  await withUserLock(userId, async () => {
+    const list = (await safeGet(keys.userProjects(userId))) || [];
+    await safeSet(
+      keys.userProjects(userId),
+      list.filter((id) => id !== projectId)
+    );
+  });
   await safeDel(keys.project(projectId));
   await safeDel(keys.projectEnv(projectId));
   await safeDel(keys.projectDeployments(projectId));

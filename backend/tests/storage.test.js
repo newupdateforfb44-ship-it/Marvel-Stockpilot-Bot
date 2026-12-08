@@ -1,29 +1,29 @@
-// tests/storage.test.js — path traversal in storage layer
+// tests/storage.test.js — path safety in the real storage layer
+process.env.TELEGRAM_BOT_TOKEN = 'x';
+process.env.UPSTASH_REDIS_REST_URL = 'https://example.upstash.io';
+process.env.UPSTASH_REDIS_REST_TOKEN = 'x';
+const os = require('os');
+const path = require('path');
+process.env.STORAGE_ROOT = path.join(os.tmpdir(), 'sp-test-storage');
+
 const { test } = require('node:test');
 const assert = require('node:assert');
-const path = require('path');
-
-// replicate safeJoin
-function safeJoin(projectId, relPath) {
-  const base = path.resolve('/tmp/storage/projects', projectId);
-  const target = path.resolve(base, relPath || '.');
-  if (target !== base && !target.startsWith(base + path.sep)) {
-    throw new Error('Path traversal blocked');
-  }
-  return target;
-}
+const storage = require('../services/storageService');
 
 test('normal path resolves inside project', () => {
-  const p = safeJoin('proj1', 'src/index.js');
+  const p = storage.safeJoin('proj1', 'src/index.js');
   assert.ok(p.includes('proj1'));
-  assert.ok(p.endsWith('src/index.js'));
+  assert.ok(p.endsWith(path.join('src', 'index.js')));
 });
 
-test('traversal is blocked', () => {
-  assert.throws(() => safeJoin('proj1', '../other/file'));
-  assert.throws(() => safeJoin('proj1', '../../etc/passwd'));
+test('traversal and absolute paths are blocked', () => {
+  assert.throws(() => storage.safeJoin('proj1', '../other/file'));
+  assert.throws(() => storage.safeJoin('proj1', '../../etc/passwd'));
+  assert.throws(() => storage.safeJoin('proj1', '/etc/passwd'));
 });
 
-test('absolute path is blocked', () => {
-  assert.throws(() => safeJoin('proj1', '/etc/passwd'));
+test('deleting the project root is refused', async () => {
+  await storage.ensureProjectDir('proj-del');
+  await assert.rejects(() => storage.deletePath('proj-del', ''));
+  await assert.rejects(() => storage.deletePath('proj-del', '.'));
 });

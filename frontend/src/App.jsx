@@ -11,6 +11,8 @@ import Tools from './pages/Tools.jsx';
 import Hosting from './pages/Hosting.jsx';
 import ApiLab from './pages/ApiLab.jsx';
 import Account from './pages/Account.jsx';
+import ProjectDetail from './pages/ProjectDetail.jsx';
+import Notifications from './pages/Notifications.jsx';
 
 function Shell() {
   const { loading, error } = useAuth();
@@ -47,6 +49,8 @@ function Shell() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/tools" element={<Tools />} />
           <Route path="/hosting" element={<Hosting />} />
+          <Route path="/hosting/:id" element={<ProjectDetail />} />
+          <Route path="/notifications" element={<Notifications />} />
           <Route path="/apilab" element={<ApiLab />} />
           <Route path="/account" element={<Account />} />
           <Route

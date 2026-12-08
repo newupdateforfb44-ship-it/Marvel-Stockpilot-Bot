@@ -27,3 +27,15 @@ test('file protocol rejected', async () => {
 test('private IP URL rejected', async () => {
   await assert.rejects(() => validateUrl('http://10.0.0.1/secret'));
 });
+
+test('extra private ranges and mapped IPv6 are blocked', () => {
+  assert.strictEqual(isPrivateIp('100.64.0.1'), true);   // CGNAT
+  assert.strictEqual(isPrivateIp('::ffff:127.0.0.1'), true);
+  assert.strictEqual(isPrivateIp('::'), true);
+  assert.strictEqual(isPrivateIp('fe80::1'), true);
+  assert.strictEqual(isPrivateIp('2606:4700:4700::1111'), false);
+});
+
+test('bracketed IPv6 loopback rejected by validateUrl', async () => {
+  await assert.rejects(() => validateUrl('http://[::1]:3000/'));
+});

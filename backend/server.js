@@ -7,6 +7,10 @@ const { generalLimiter } = require('./middleware/rateLimit');
 
 const app = express();
 
+// Render (and most PaaS) sit behind one proxy hop. Without this every user
+// shares the proxy's IP and therefore ONE rate-limit bucket.
+app.set('trust proxy', 1);
+
 app.use(helmet());
 app.use(
   cors({
@@ -23,6 +27,13 @@ app.get('/health', (req, res) => {
 
 app.use('/api/auth', require('./routes/auth.routes'));
 app.use('/api/dashboard', require('./routes/dashboard.routes'));
+app.use('/api/hosting', require('./routes/hosting.routes'));
+app.use('/api/tools', require('./routes/tools.routes'));
+app.use('/api/weblookup', require('./routes/weblookup.routes'));
+app.use('/api/notifications', require('./routes/notifications.routes'));
+app.use('/api/admin', require('./routes/admin.routes'));
+// Worker-only (secret protected) — lets the worker pull project files
+app.use('/internal', require('./routes/internal.routes'));
 
 app.use((req, res) => {
   res.status(404).json({ ok: false, error: 'Not found' });
@@ -36,13 +47,15 @@ app.use((err, req, res, next) => {
   });
 });
 
-const server = app.listen(env.port, () => {
-  console.log(`[stackpilot] backend live on :${env.port}`);
-});
+if (require.main === module) {
+  const server = app.listen(env.port, () => {
+    console.log(`[stackpilot] backend live on :${env.port}`);
+  });
 
-process.on('SIGTERM', () => {
-  console.log('[stackpilot] SIGTERM, shutting down graceful');
-  server.close(() => process.exit(0));
-});
+  process.on('SIGTERM', () => {
+    console.log('[stackpilot] SIGTERM, shutting down graceful');
+    server.close(() => process.exit(0));
+  });
+}
 
 module.exports = app;

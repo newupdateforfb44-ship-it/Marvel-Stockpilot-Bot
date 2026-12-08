@@ -47,12 +47,23 @@ export function haptic(type = 'light') {
   }
 }
 
+let backHandler = null;
+
 export function showBackButton(visible, onClick) {
   const t = getTelegram();
   if (!t?.BackButton) return;
+  // Always detach the previous handler; otherwise each route change stacks
+  // another one and a single tap fires navigate(-1) several times.
+  if (backHandler) {
+    try { t.BackButton.offClick(backHandler); } catch (e) { /* older clients */ }
+    backHandler = null;
+  }
   if (visible) {
+    if (onClick) {
+      backHandler = onClick;
+      t.BackButton.onClick(backHandler);
+    }
     t.BackButton.show();
-    if (onClick) t.BackButton.onClick(onClick);
   } else {
     t.BackButton.hide();
   }

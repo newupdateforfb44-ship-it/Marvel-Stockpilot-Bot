@@ -27,13 +27,19 @@ function safeJoin(projectId, relPath) {
 }
 
 async function writeFile(projectId, relPath, content) {
+  if (!relPath || typeof relPath !== 'string') throw new Error('path required');
+  if (typeof content !== 'string') throw new Error('content must be a string');
   const p = safeJoin(projectId, relPath);
+  if (p === path.resolve(projectDir(projectId))) throw new Error('Invalid path');
   await fs.mkdir(path.dirname(p), { recursive: true });
   await fs.writeFile(p, content);
 }
 
 async function readFile(projectId, relPath) {
+  if (!relPath || typeof relPath !== 'string') throw new Error('path required');
   const p = safeJoin(projectId, relPath);
+  const st = await fs.stat(p);
+  if (st.isDirectory()) throw new Error('Path is a directory');
   return fs.readFile(p, 'utf8');
 }
 
@@ -65,13 +71,19 @@ async function listTree(projectId, relPath = '.') {
 }
 
 async function deletePath(projectId, relPath) {
+  // An empty/'.' path resolves to the project root — that would wipe the project.
+  if (!relPath || typeof relPath !== 'string') throw new Error('path required');
   const p = safeJoin(projectId, relPath);
+  if (p === path.resolve(projectDir(projectId))) throw new Error('Refusing to delete project root');
   await fs.rm(p, { recursive: true, force: true });
 }
 
 async function movePath(projectId, from, to) {
+  if (!from || !to) throw new Error('from and to required');
+  const root = path.resolve(projectDir(projectId));
   const src = safeJoin(projectId, from);
   const dst = safeJoin(projectId, to);
+  if (src === root || dst === root) throw new Error('Invalid path');
   await fs.mkdir(path.dirname(dst), { recursive: true });
   await fs.rename(src, dst);
 }

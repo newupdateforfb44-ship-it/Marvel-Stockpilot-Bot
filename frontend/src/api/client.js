@@ -31,7 +31,31 @@ async function request(path, { method = 'GET', body, headers = {} } = {}) {
   return data;
 }
 
+// multipart upload (no JSON Content-Type — the browser sets the boundary)
+async function upload(path, formData) {
+  const initData = getInitData();
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    headers: initData ? { 'X-Telegram-Init-Data': initData } : {},
+    body: formData,
+  });
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (!res.ok) {
+    const err = new Error(data?.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
 export const api = {
+  upload,
   get: (p) => request(p),
   post: (p, body) => request(p, { method: 'POST', body }),
   put: (p, body) => request(p, { method: 'PUT', body }),

@@ -42,10 +42,10 @@ services:
     startCommand: cd worker && npm start
     healthCheckPath: /health
     envVars:
-      - key: WORKER_PORT
-        value: 4000
+      - key: BACKEND_URL
+        sync: false   # e.g. https://stackpilot-backend.onrender.com
       - key: WORKER_SECRET
-        sync: false
+        sync: false   # MUST equal the backend's WORKER_SECRET
       - key: STORAGE_ROOT
         value: /var/data/storage
     disk:
