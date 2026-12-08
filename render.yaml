@@ -1,0 +1,68 @@
+services:
+  # ---- Backend API ----
+  - type: web
+    name: stackpilot-backend
+    runtime: node
+    plan: starter
+    buildCommand: cd backend && npm install
+    startCommand: cd backend && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: ADMIN_TELEGRAM_IDS
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: WORKER_URL
+        sync: false
+      - key: WORKER_SECRET
+        sync: false
+      - key: STORAGE_ROOT
+        value: /var/data/storage
+    disk:
+      name: stackpilot-data
+      mountPath: /var/data
+      sizeGB: 5
+
+  # ---- Worker (separate service, own disk) ----
+  - type: web
+    name: stackpilot-worker
+    runtime: node
+    plan: starter
+    buildCommand: cd worker && npm install
+    startCommand: cd worker && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: WORKER_PORT
+        value: 4000
+      - key: WORKER_SECRET
+        sync: false
+      - key: STORAGE_ROOT
+        value: /var/data/storage
+    disk:
+      name: stackpilot-worker-data
+      mountPath: /var/data
+      sizeGB: 5
+
+  # ---- Frontend (static) ----
+  - type: web
+    name: stackpilot-frontend
+    runtime: static
+    buildCommand: cd frontend && npm install && npm run build
+    staticPublishPath: ./frontend/dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
