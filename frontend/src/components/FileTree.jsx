@@ -14,29 +14,21 @@ export default function FileTree({ projectId, tree, onOpenFile, onRefresh }) {
       });
       setNewPath('');
       setCreating(false);
-      onRefresh();
+      onRefresh && onRefresh();
     } catch (e) {
-      alert(e.message);
+      window.alert(e.message);
     }
   };
 
   const del = async (path) => {
-    if (!confirm(`Delete ${path}?`)) return;
+    if (!window.confirm(`Delete ${path}?`)) return;
     try {
       await api.del(`/api/hosting/projects/${projectId}/files?path=${encodeURIComponent(path)}`);
-      onRefresh();
+      onRefresh && onRefresh();
     } catch (e) {
-      alert(e.message);
+      window.alert(e.message);
     }
   };
-
-  if (!tree.length) {
-    return (
-      <div className="state">
-        Project is empty. Upload a ZIP to get started.
-      </div>
-    );
-  }
 
   return (
     <div>
@@ -53,7 +45,10 @@ export default function FileTree({ projectId, tree, onOpenFile, onRefresh }) {
           <button className="btn" onClick={create}>Create</button>
         </div>
       )}
-      <div className="card" style={{ padding: 8 }}>
+      {!tree.length && (
+        <div className="state">Project is empty. Upload a ZIP or create a file.</div>
+      )}
+      <div className="card" style={{ padding: 8, display: tree.length ? 'block' : 'none' }}>
         {tree.map((item) => (
           <div
             key={item.path}

@@ -10,6 +10,7 @@ const PLANS = {
     maxBackups: 1,
     apiLabDaily: 50,
     weblookupDaily: 100,
+    deployScanDaily: 10,
     scheduledRestart: false,
     premiumTools: false,
   },
@@ -20,6 +21,7 @@ const PLANS = {
     maxBackups: 20,
     apiLabDaily: 5000,
     weblookupDaily: 10000,
+    deployScanDaily: 200,
     scheduledRestart: true,
     premiumTools: true,
   },
@@ -30,6 +32,7 @@ const PLANS = {
     maxBackups: 100,
     apiLabDaily: 100000,
     weblookupDaily: 100000,
+    deployScanDaily: 5000,
     scheduledRestart: true,
     premiumTools: true,
   },
@@ -86,6 +89,8 @@ async function canUseTool(userId, kind) {
       ? plan.apiLabDaily
       : kind === 'weblookup'
       ? plan.weblookupDaily
+      : kind === 'deployscan'
+      ? plan.deployScanDaily
       : 100000;
   return { allowed: used < limit, used, limit, plan };
 }

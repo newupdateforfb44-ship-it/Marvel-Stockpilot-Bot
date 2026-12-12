@@ -6,6 +6,9 @@ const os = require('os');
 const path = require('path');
 process.env.STORAGE_ROOT = path.join(os.tmpdir(), 'sp-test-storage');
 
+const fakeRedis = require('./helpers/fakeRedis');
+fakeRedis.install();
+
 const { test } = require('node:test');
 const assert = require('node:assert');
 const storage = require('../services/storageService');

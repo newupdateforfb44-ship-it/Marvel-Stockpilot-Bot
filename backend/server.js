@@ -14,7 +14,7 @@ app.set('trust proxy', 1);
 app.use(helmet());
 app.use(
   cors({
-    origin: env.isProd ? env.frontendOrigin : true,
+    origin: env.isProd ? env.frontendOrigins : true,
     credentials: true,
   })
 );
@@ -30,8 +30,14 @@ app.use('/api/dashboard', require('./routes/dashboard.routes'));
 app.use('/api/hosting', require('./routes/hosting.routes'));
 app.use('/api/tools', require('./routes/tools.routes'));
 app.use('/api/weblookup', require('./routes/weblookup.routes'));
+app.use('/api/deployguide', require('./routes/deployguide.routes'));
+app.use('/api/apilab', require('./routes/apilab.routes'));
+app.use('/api/apiconsole', require('./routes/apiconsole.routes'));
 app.use('/api/notifications', require('./routes/notifications.routes'));
+app.use('/api/account', require('./routes/account.routes'));
 app.use('/api/admin', require('./routes/admin.routes'));
+// Telegram launcher bot webhook (/start, /bots, /help)
+app.use('/telegram', require('./routes/telegram.routes'));
 // Worker-only (secret protected) — lets the worker pull project files
 app.use('/internal', require('./routes/internal.routes'));
 
@@ -50,6 +56,10 @@ app.use((err, req, res, next) => {
 if (require.main === module) {
   const server = app.listen(env.port, () => {
     console.log(`[stackpilot] backend live on :${env.port}`);
+    // background jobs: crash alerts, auto-restart, scheduled restarts
+    require('./services/monitorService').start();
+    // make "/start" and the menu button open the Mini App (best-effort)
+    require('./services/telegramApi').setup().catch((e) => console.error('[telegram] setup', e.message));
   });
 
   process.on('SIGTERM', () => {

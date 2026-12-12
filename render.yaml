@@ -1,9 +1,12 @@
+# Render free plan. No persistent disks here: every project file, deploy
+# snapshot and backup is stored in Upstash Redis, so redeploys keep everything.
+# Keep both services awake with an uptime pinger on their /health URLs.
 services:
   # ---- Backend API ----
   - type: web
     name: stackpilot-backend
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: cd backend && npm install
     startCommand: cd backend && npm start
     healthCheckPath: /health
@@ -22,22 +25,24 @@ services:
         sync: false
       - key: UPSTASH_REDIS_REST_TOKEN
         sync: false
+      - key: ENCRYPTION_KEY
+        sync: false   # 32 random bytes, base64. Keep it: losing it makes saved API keys unreadable
+      - key: WEBAPP_URL
+        sync: false   # frontend URL, https
+      - key: PUBLIC_BACKEND_URL
+        sync: false   # this backend's own URL, https
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false   # any long random string
       - key: WORKER_URL
         sync: false
       - key: WORKER_SECRET
         sync: false
-      - key: STORAGE_ROOT
-        value: /var/data/storage
-    disk:
-      name: stackpilot-data
-      mountPath: /var/data
-      sizeGB: 5
 
-  # ---- Worker (separate service, own disk) ----
+  # ---- Worker (runs the user bots) ----
   - type: web
     name: stackpilot-worker
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: cd worker && npm install
     startCommand: cd worker && npm start
     healthCheckPath: /health
@@ -46,12 +51,6 @@ services:
         sync: false   # e.g. https://stackpilot-backend.onrender.com
       - key: WORKER_SECRET
         sync: false   # MUST equal the backend's WORKER_SECRET
-      - key: STORAGE_ROOT
-        value: /var/data/storage
-    disk:
-      name: stackpilot-worker-data
-      mountPath: /var/data
-      sizeGB: 5
 
   # ---- Frontend (static) ----
   - type: web

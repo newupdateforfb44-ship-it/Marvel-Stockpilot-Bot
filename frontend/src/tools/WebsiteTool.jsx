@@ -6,7 +6,6 @@ const titles = {
   'http-status': 'HTTP Status Checker',
   'dns-lookup': 'DNS Lookup',
   'headers-checker': 'HTTP Headers',
-  'ssl-info': 'SSL Certificate Info',
   'robots-txt': 'Robots.txt Viewer',
 };
 

@@ -38,7 +38,10 @@ function isPrivateIp(ip) {
   return true; // not an IP at all -> fail closed
 }
 
-async function validateUrl(input) {
+// Validate AND resolve once. Callers must connect to the returned address
+// (not re-resolve the hostname) — otherwise DNS rebinding can swap in a
+// private IP between the check and the connection.
+async function resolveSafe(input) {
   let u;
   try {
     u = new URL(input);
@@ -48,11 +51,13 @@ async function validateUrl(input) {
   if (!['http:', 'https:'].includes(u.protocol)) {
     throw new Error('Only http/https allowed');
   }
+  if (u.username || u.password) throw new Error('Credentials in URL not allowed');
   const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (BLOCKED_HOSTS.includes(host)) throw new Error('Blocked host');
+
   if (net.isIP(host)) {
     if (isPrivateIp(host)) throw new Error('Blocked IP');
-    return u;
+    return { url: u, address: host, family: net.isIP(host) };
   }
   let addrs;
   try {
@@ -60,10 +65,15 @@ async function validateUrl(input) {
   } catch {
     throw new Error('DNS lookup failed');
   }
+  if (!addrs.length) throw new Error('DNS lookup failed');
   for (const a of addrs) {
     if (isPrivateIp(a.address)) throw new Error('Resolves to private IP');
   }
-  return u;
+  return { url: u, address: addrs[0].address, family: addrs[0].family };
 }
 
-module.exports = { validateUrl, isPrivateIp };
+async function validateUrl(input) {
+  return (await resolveSafe(input)).url;
+}
+
+module.exports = { validateUrl, resolveSafe, isPrivateIp };

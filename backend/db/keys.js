@@ -16,6 +16,8 @@ const keys = {
   projectEnv: (id) => `project:${id}:env`,
   projectDeployments: (id) => `project:${id}:deployments`,
   projectBackups: (id) => `project:${id}:backups`,
+  projectFiles: (id) => `project:${id}:files`,
+  apiProfiles: (userId) => `user:${userId}:apiprofiles`,
 
   userNotifications: (id) => `user:${id}:notifications`,
   announcements: () => `admin:announcements`,

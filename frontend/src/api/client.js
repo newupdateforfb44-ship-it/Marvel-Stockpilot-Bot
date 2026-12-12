@@ -54,8 +54,31 @@ async function upload(path, formData) {
   return data;
 }
 
+// multipart upload that returns a file (blob) instead of JSON
+async function uploadBlob(path, formData) {
+  const initData = getInitData();
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    headers: initData ? { 'X-Telegram-Init-Data': initData } : {},
+    body: formData,
+  });
+  if (!res.ok) {
+    let data = null;
+    try { data = await res.json(); } catch { data = null; }
+    const err = new Error(data?.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+  const cd = res.headers.get('Content-Disposition') || '';
+  const m = cd.match(/filename="?([^";]+)"?/);
+  let summary = null;
+  try { summary = JSON.parse(decodeURIComponent(res.headers.get('X-Fix-Summary') || '')); } catch { summary = null; }
+  return { blob: await res.blob(), filename: m ? m[1] : 'fixed.zip', summary };
+}
+
 export const api = {
   upload,
+  uploadBlob,
   get: (p) => request(p),
   post: (p, body) => request(p, { method: 'POST', body }),
   put: (p, body) => request(p, { method: 'PUT', body }),

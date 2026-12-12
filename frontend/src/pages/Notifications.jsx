@@ -9,7 +9,6 @@ export default function Notifications() {
   const [error, setError] = useState(null);
 
   const load = () => {
-    setLoading(true);
     api
       .get('/api/notifications')
       .then((d) => setNotes(d.notifications))
@@ -20,8 +19,12 @@ export default function Notifications() {
   useEffect(load, []);
 
   const markRead = async (id) => {
-    await api.post(`/api/notifications/${id}/read`);
-    load();
+    try {
+      await api.post(`/api/notifications/${id}/read`);
+      load();
+    } catch (e) {
+      setError(e.message);
+    }
   };
 
   if (loading) return <Loading rows={4} />;

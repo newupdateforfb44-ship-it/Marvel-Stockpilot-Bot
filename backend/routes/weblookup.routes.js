@@ -6,6 +6,7 @@ const { sensitiveLimiter } = require('../middleware/rateLimit');
 const website = require('../services/websiteService');
 const dnsSvc = require('../services/dnsService');
 const planSvc = require('../services/planService');
+const checks = require('../services/siteCheckService');
 
 router.use(telegramAuth, sensitiveLimiter);
 
@@ -48,6 +49,48 @@ router.post('/robots-txt', async (req, res) => {
   try {
     const r = await website.robotsTxt(req.body.url);
     res.json({ ok: true, result: r });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: e.message });
+  }
+});
+
+router.post('/page', async (req, res) => {
+  try {
+    const url = typeof req.body.url === 'string' ? req.body.url.trim() : '';
+    if (!url) throw new Error('url required');
+    res.json({ ok: true, result: await website.fetchPage(url) });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: e.message });
+  }
+});
+
+function urlRoute(path, fn) {
+  router.post(path, async (req, res) => {
+    try {
+      const url = typeof req.body.url === 'string' ? req.body.url.trim() : '';
+      if (!url) throw new Error('url required');
+      res.json({ ok: true, result: await fn(url) });
+    } catch (e) {
+      res.status(400).json({ ok: false, error: e.message });
+    }
+  });
+}
+urlRoute('/redirects', checks.traceRedirects);
+urlRoute('/security-headers', checks.securityHeaders);
+urlRoute('/seo', checks.seoAudit);
+urlRoute('/sitemap', (u) => checks.sitemapCheck(u));
+
+router.post('/ssl', async (req, res) => {
+  try {
+    res.json({ ok: true, result: await checks.sslCertificate(req.body.host) });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: e.message });
+  }
+});
+
+router.post('/dns-propagation', async (req, res) => {
+  try {
+    res.json({ ok: true, result: await checks.dnsPropagation(req.body.host, req.body.type) });
   } catch (e) {
     res.status(400).json({ ok: false, error: e.message });
   }

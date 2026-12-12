@@ -35,19 +35,40 @@ async function dispatch(payload) {
   return post('/dispatch', payload);
 }
 
-async function getLogs(projectId) {
-  if (notConfigured()) return [];
+// { logs, running } or null when the worker can't be reached
+async function getInfo(projectId) {
+  if (notConfigured()) return null;
   try {
     const res = await fetch(`${WORKER_URL}/logs/${encodeURIComponent(projectId)}`, {
       headers: { 'X-Worker-Secret': WORKER_SECRET },
       signal: AbortSignal.timeout(10000),
     });
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     const data = await res.json();
-    return data.logs || [];
+    return { logs: data.logs || [], running: !!data.running, deploying: !!data.deploying };
   } catch {
-    return [];
+    return null;
   }
 }
 
-module.exports = { dispatch, getLogs };
+// Live CPU/RAM of the running bot, or null
+async function getStats(projectId) {
+  if (notConfigured()) return null;
+  try {
+    const res = await fetch(`${WORKER_URL}/stats/${encodeURIComponent(projectId)}`, {
+      headers: { 'X-Worker-Secret': WORKER_SECRET },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.stats || null;
+  } catch {
+    return null;
+  }
+}
+
+async function getLogs(projectId) {
+  return (await getInfo(projectId))?.logs || [];
+}
+
+module.exports = { dispatch, getLogs, getInfo, getStats };

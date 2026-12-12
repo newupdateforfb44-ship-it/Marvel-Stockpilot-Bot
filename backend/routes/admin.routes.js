@@ -11,6 +11,8 @@ const auditSvc = require('../services/auditService');
 
 router.use(telegramAuth, adminOnly);
 
+const isId = (v) => /^\d{1,15}$/.test(String(v));
+
 // Overview
 router.get('/overview', async (req, res) => {
   let userCount = 0;
@@ -54,7 +56,8 @@ router.get('/users', async (req, res) => {
         if (u && u.id) {
           const role = (await safeGet(keys.userRole(u.id))) || 'user';
           const plan = (await safeGet(`user:${u.id}:plan`)) || 'free';
-          users.push({ ...u, role, plan });
+          const suspended = !!(await safeGet(`user:${u.id}:suspended`));
+          users.push({ ...u, role, plan, suspended });
         }
         if (users.length >= limit) break;
       }
@@ -69,8 +72,13 @@ router.get('/users', async (req, res) => {
 // Update user (role, plan)
 router.post('/users/:id', async (req, res) => {
   const { id } = req.params;
-  const { role, plan, suspended } = req.body;
+  const { role, plan, suspended } = req.body || {};
   try {
+    if (!isId(id)) throw new Error('Bad user id');
+    if (!(await safeGet(keys.user(id)))) throw new Error('User not found');
+    if (String(id) === String(req.user.id) && (suspended === true || role === 'user')) {
+      throw new Error("You can't suspend or demote yourself");
+    }
     if (role) {
       if (!['user', 'admin'].includes(role)) throw new Error('Bad role');
       await safeSet(keys.userRole(id), role);
@@ -93,9 +101,15 @@ router.post('/announce', async (req, res) => {
   const { title, body } = req.body;
   if (!title || !body) return res.status(400).json({ ok: false, error: 'title+body required' });
   try {
-    const list = (await safeGet(keys.announcements())) || [];
-    list.push({ id: Date.now().toString(), ts: new Date().toISOString(), title, body });
-    await safeSet(keys.announcements(), list);
+    // Redis list: atomic push (the old read-modify-write lost concurrent posts)
+    const item = {
+      id: Date.now().toString(),
+      ts: new Date().toISOString(),
+      title: String(title).slice(0, 120),
+      body: String(body).slice(0, 2000),
+    };
+    await redis.lpush(keys.announcements(), JSON.stringify(item));
+    await redis.ltrim(keys.announcements(), 0, 49);
     await auditSvc.log(req.user.id, 'admin.announce', { title });
     res.json({ ok: true });
   } catch (e) {
@@ -111,7 +125,9 @@ router.get('/audit', async (req, res) => {
 
 // Send notification to a user (admin action)
 router.post('/notify/:userId', async (req, res) => {
-  const { title, body, type } = req.body;
+  const { title, body, type } = req.body || {};
+  if (!isId(req.params.userId)) return res.status(400).json({ ok: false, error: 'Bad user id' });
+  if (!title) return res.status(400).json({ ok: false, error: 'title required' });
   const note = await notifSvc.send(req.params.userId, { title, body, type: type || 'admin' });
   await auditSvc.log(req.user.id, 'admin.notify', { userId: req.params.userId, title });
   res.json({ ok: true, note });

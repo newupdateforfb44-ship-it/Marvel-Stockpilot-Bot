@@ -5,7 +5,7 @@ const items = [
   { to: '/', label: 'Home', icon: '◈', end: true },
   { to: '/tools', label: 'Tools', icon: '⚙' },
   { to: '/hosting', label: 'Bots', icon: '🤖' },
-  { to: '/apilab', label: 'API', icon: '⇄' },
+  { to: '/console', label: 'API', icon: '⇄' },
   { to: '/account', label: 'Me', icon: '☺' },
 ];
 

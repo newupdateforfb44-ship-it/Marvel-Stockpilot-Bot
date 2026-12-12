@@ -1,7 +1,5 @@
 // services/zipService.js — safe ZIP upload + extraction (+ archive builder for the worker)
-const AdmZip = require('adm-zip');
 const path = require('path');
-const fs = require('fs').promises;
 const storage = require('./storageService');
 
 const MAX_ZIP_SIZE = 25 * 1024 * 1024;     // 25MB
@@ -28,11 +26,12 @@ function commonRootPrefix(names) {
   return first + '/';
 }
 
-async function extractZip(projectId, zipBuffer) {
+async function extractZip(projectId, zipBuffer, { stripRoot = true } = {}) {
   if (zipBuffer.length > MAX_ZIP_SIZE) {
     throw new Error('ZIP too large');
   }
 
+  const AdmZip = require('adm-zip'); // lazy: only needed when zips are handled
   let zip;
   try {
     zip = new AdmZip(zipBuffer);
@@ -52,48 +51,32 @@ async function extractZip(projectId, zipBuffer) {
     if (declared > MAX_UNCOMPRESSED) throw new Error('ZIP decompression too large');
   }
 
-  const prefix = commonRootPrefix(names);
+  const prefix = stripRoot ? commonRootPrefix(names) : '';
   await storage.ensureProjectDir(projectId);
 
   let written = 0; // real bytes — declared sizes in a zip header can lie
-  let fileCount = 0;
+  const out = [];
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
     if (e.isDirectory) continue;
     let rel = names[i];
     if (prefix && rel.startsWith(prefix)) rel = rel.slice(prefix.length);
     if (!rel) continue;
-    const target = storage.safeJoin(projectId, rel);
     const content = e.getData();
     written += content.length;
     if (written > MAX_UNCOMPRESSED) throw new Error('ZIP decompression too large');
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.writeFile(target, content);
-    fileCount++;
+    out.push({ path: rel, data: content });
   }
+  await storage.writeFilesBulk(projectId, out);
 
-  return { files: fileCount };
+  return { files: out.length };
 }
 
-// Zip a project's directory so the worker (separate service, separate disk)
-// can pull it over HTTP.
+// Zip a project so the worker (separate service) can pull it over HTTP.
 async function buildArchive(projectId) {
+  const AdmZip = require('adm-zip');
   const zip = new AdmZip();
-  const root = storage.projectDir(projectId);
-  async function walk(dir, prefix) {
-    let entries;
-    try {
-      entries = await fs.readdir(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      const rel = prefix ? `${prefix}/${e.name}` : e.name;
-      if (e.isDirectory()) await walk(path.join(dir, e.name), rel);
-      else if (e.isFile()) zip.addFile(rel, await fs.readFile(path.join(dir, e.name)));
-    }
-  }
-  await walk(root, '');
+  for (const f of await storage.readAllFiles(projectId)) zip.addFile(f.path, f.data);
   return zip.toBuffer();
 }
 
