@@ -92,6 +92,12 @@ function buildEnv(userEnv, cwd) {
     HOME: cwd,
     LANG: process.env.LANG || 'C.UTF-8',
     NODE_ENV: 'production',
+    // Debian/Ubuntu Pythons refuse system-wide pip ("externally-managed-environment").
+    // HOME is the project folder, so --user installs land inside it, per project.
+    PIP_USER: '1',
+    PIP_BREAK_SYSTEM_PACKAGES: '1',
+    PIP_DISABLE_PIP_VERSION_CHECK: '1',
+    PYTHONUNBUFFERED: '1',
     // keep one runaway bot from eating the whole worker's RAM
     NODE_OPTIONS: `--max-old-space-size=${Math.floor(MEM_MB * 0.8)}`,
     ...clean,
